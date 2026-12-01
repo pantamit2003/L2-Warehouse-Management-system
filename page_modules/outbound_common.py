@@ -863,7 +863,10 @@ def render_order_rows(rows: list[dict], tab_key: str, open_key_prefix: str, acti
 
     if len(rows) > top_list and top_list == TOP_LIST:
 
-    st.caption(f"Pehle {top_list} orders dikh rahe hain (total {len(rows)}). Baaki dekhne ke liye upar search karo.")
+        st.caption(
+            f"Pehle {top_list} orders dikh rahe hain "
+            f"(total {len(rows)}). Baaki dekhne ke liye upar search karo."
+        )
 
 
 def _reset_stage_list_pages(pending_page_key: str, done_page_key: str) -> None:
