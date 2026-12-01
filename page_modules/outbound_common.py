@@ -861,12 +861,100 @@ def render_order_rows(rows: list[dict], tab_key: str, open_key_prefix: str, acti
 
         st.markdown('<div class="gl-sep"></div>', unsafe_allow_html=True)
 
-    if len(rows) > top_list:
+    if len(rows) > top_list and top_list == TOP_LIST:
 
-        st.caption(f"Pehle {top_list} orders dikh rahe hain (total {len(rows)}). Baaki dekhne ke liye upar search karo.")
+    st.caption(f"Pehle {top_list} orders dikh rahe hain (total {len(rows)}). Baaki dekhne ke liye upar search karo.")
 
 
-def render_stage_order_list(orders: list[dict], summaries_fn, search_key: str, open_key_prefix: str, active_state_key: str, done_col_label: str, done_tab_label: str) -> None:
+def _reset_stage_list_pages(pending_page_key: str, done_page_key: str) -> None:
+    st.session_state[pending_page_key] = 1
+    st.session_state[done_page_key] = 1
+
+
+def _change_stage_list_page(page_key: str, delta: int) -> None:
+    current = int(st.session_state.get(page_key, 1) or 1)
+    st.session_state[page_key] = max(1, current + delta)
+
+
+def _render_paginated_order_rows(
+    rows: list[dict],
+    tab_key: str,
+    open_key_prefix: str,
+    active_state_key: str,
+    done_col_label: str,
+    page_key: str,
+    page_size: int,
+) -> None:
+
+    if not rows:
+        render_order_rows(
+            rows, tab_key, open_key_prefix, active_state_key, done_col_label
+        )
+        return
+
+    total_pages = max(1, (len(rows) + page_size - 1) // page_size)
+
+    current_page = int(st.session_state.get(page_key, 1) or 1)
+    current_page = min(max(current_page, 1), total_pages)
+    st.session_state[page_key] = current_page
+
+    start = (current_page - 1) * page_size
+    page_rows = rows[start:start + page_size]
+
+    render_order_rows(
+        page_rows,
+        tab_key,
+        open_key_prefix,
+        active_state_key,
+        done_col_label,
+        top_list=page_size,
+    )
+
+    if total_pages > 1:
+
+        prev_col, page_col, next_col = st.columns([1, 2, 1])
+
+        with prev_col:
+            st.button(
+                "← Previous",
+                key=f"{page_key}_previous",
+                use_container_width=True,
+                disabled=current_page <= 1,
+                on_click=_change_stage_list_page,
+                args=(page_key, -1),
+            )
+
+        with page_col:
+            st.markdown(
+                f"<div style='text-align:center;padding-top:0.45rem;'>"
+                f"Page <b>{current_page}</b> of <b>{total_pages}</b>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+
+        with next_col:
+            st.button(
+                "Next →",
+                key=f"{page_key}_next",
+                use_container_width=True,
+                disabled=current_page >= total_pages,
+                on_click=_change_stage_list_page,
+                args=(page_key, 1),
+            )
+
+
+def render_stage_order_list(
+    orders: list[dict],
+    summaries_fn,
+    search_key: str,
+    open_key_prefix: str,
+    active_state_key: str,
+    done_col_label: str,
+    done_tab_label: str,
+    paginate: bool = False,
+    page_size: int = TOP_LIST,
+) -> None:
+
     """
     orders: raw sales_orders rows (already filtered for CANCELLED etc by caller)
     summaries_fn: () -> list[dict] of already-built summary dicts
@@ -875,12 +963,21 @@ def render_stage_order_list(orders: list[dict], summaries_fn, search_key: str, o
 
     render_html('<div class="go-section">📋 SALES ORDERS</div>')
 
+    
+    pending_page_key = f"{search_key}_pending_page"
+    done_page_key = f"{search_key}_done_page"
+
     search = st.text_input(
         "Search Sales Order",
         placeholder="Search Order ID, Customer, Phone or Warehouse...",
         label_visibility="collapsed",
         key=search_key,
+        on_change=(
+            _reset_stage_list_pages if paginate else None
+        ),
+        args=(pending_page_key, done_page_key) if paginate else None,
     ).strip().lower()
+
 
     summaries = summaries_fn()
 
@@ -907,10 +1004,46 @@ def render_stage_order_list(orders: list[dict], summaries_fn, search_key: str, o
         f"✅ {done_tab_label} ({len(done_rows)})",
     ])
 
+    
     with tab_pending:
 
-        render_order_rows(pending_rows, "pending", open_key_prefix, active_state_key, done_col_label)
+        if paginate:
+            _render_paginated_order_rows(
+                pending_rows,
+                "pending",
+                open_key_prefix,
+                active_state_key,
+                done_col_label,
+                pending_page_key,
+                page_size,
+            )
+        else:
+            render_order_rows(
+                pending_rows,
+                "pending",
+                open_key_prefix,
+                active_state_key,
+                done_col_label,
+            )
 
     with tab_done:
 
-        render_order_rows(done_rows, "done", open_key_prefix, active_state_key, done_col_label)
+        if paginate:
+            _render_paginated_order_rows(
+                done_rows,
+                "done",
+                open_key_prefix,
+                active_state_key,
+                done_col_label,
+                done_page_key,
+                page_size,
+            )
+        else:
+            render_order_rows(
+                done_rows,
+                "done",
+                open_key_prefix,
+                active_state_key,
+                done_col_label,
+            )
+
