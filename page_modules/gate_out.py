@@ -155,6 +155,7 @@ def _render_order_list(orders: list[dict]) -> None:
 
         return out
 
+    
     render_stage_order_list(
         orders,
         summaries_fn,
@@ -163,7 +164,10 @@ def _render_order_list(orders: list[dict]) -> None:
         active_state_key="gate_out_active_order",
         done_col_label="Dispatched",
         done_tab_label="Dispatched",
+        paginate=True,
+        page_size=20,
     )
+
 
 
 # =========================================================
