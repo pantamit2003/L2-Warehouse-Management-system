@@ -278,18 +278,35 @@ def _load_picking_totals(order_codes: tuple) -> dict:
 # CANCEL ORDER
 # =========================================================
 
-def _cancel_order(order_db_id: int) -> tuple[bool, str]:
+
+def _cancel_order(order_db_id: int, order_code: str) -> tuple[bool, str]:
     try:
-        get_client() \
-            .table("sales_orders") \
+        client = get_client()
+
+        # Check whether Picking has started for this order
+        picking_check = (
+            client.table("picking")
+            .select("id")
+            .eq("order_id", order_code)
+            .limit(1)
+            .execute()
+        )
+
+        if picking_check.data:
+            return False, "Order cannot be cancelled because Picking has already started."
+
+        # Cancel only if Picking has not started
+        client.table("sales_orders") \
             .update({"status": "CANCELLED"}) \
             .eq("id", order_db_id) \
             .execute()
-        # clear cache so list refreshes
+
         _load_sales_orders.clear()
         return True, "Order cancelled successfully."
+
     except Exception as e:
         return False, str(e)
+
 
 
 # =========================================================
