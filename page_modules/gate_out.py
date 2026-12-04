@@ -147,12 +147,31 @@ def _render_order_list(orders: list[dict]) -> None:
                 "PACKED",
             )
 
+           actual_packed_qty = sum(
+                qty
+                for (oid, sku), qty in packed_totals.items()
+                if oid == s(order.get("order_id"))
+            )
+
+          summary["done"] = actual_packed_qty
+          summary["pending"] = max(summary["ordered"] - actual_packed_qty, 0)
+
             if s(order.get("status")).upper() == "DISPATCHED":
+                summary["bucket"] = "dispatched"
                 summary["status"] = "DISPATCHED"
                 summary["status_kind"] = "done"
             
-            out.append(summary)
+            elif summary["done"] > 0:
+                summary["bucket"] = "packed"
+                summary["status"] = "PACKED"
+                summary["status_kind"] = "done"
+            
+            else:
+                summary["bucket"] = "pending"
+                summary["status"] = "PENDING"
+                summary["status_kind"] = "pending"
 
+            out.append(summary)
         return out
 
     
@@ -166,6 +185,7 @@ def _render_order_list(orders: list[dict]) -> None:
         done_tab_label="Dispatched",
         paginate=True,
         page_size=20,
+        three_tabs=True,
     )
 
 
