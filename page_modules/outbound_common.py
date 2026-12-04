@@ -851,7 +851,10 @@ def render_order_rows(rows: list[dict], tab_key: str, open_key_prefix: str, acti
 
         with c[7]:
 
-            label = "View" if r["status_kind"] == "done" else "Open ▶"
+            if "bucket" in r:
+                label = "View" if r["bucket"] == "dispatched" else "Open ▶"
+            else:
+                label = "View" if r["status_kind"] == "done" else "Open ▶"
 
             if st.button(label, key=f"{open_key_prefix}_{tab_key}_{r['order_id']}", use_container_width=True):
 
@@ -869,9 +872,9 @@ def render_order_rows(rows: list[dict], tab_key: str, open_key_prefix: str, acti
         )
 
 
-def _reset_stage_list_pages(pending_page_key: str, done_page_key: str) -> None:
-    st.session_state[pending_page_key] = 1
-    st.session_state[done_page_key] = 1
+def _reset_stage_list_pages(*page_keys: str) -> None:
+    for page_key in page_keys:
+        st.session_state[page_key] = 1
 
 
 def _change_stage_list_page(page_key: str, delta: int) -> None:
@@ -956,6 +959,7 @@ def render_stage_order_list(
     done_tab_label: str,
     paginate: bool = False,
     page_size: int = TOP_LIST,
+    three_tabs: bool = False,
 ) -> None:
 
     """
@@ -966,9 +970,10 @@ def render_stage_order_list(
 
     render_html('<div class="go-section">📋 SALES ORDERS</div>')
 
-    
     pending_page_key = f"{search_key}_pending_page"
     done_page_key = f"{search_key}_done_page"
+    packed_page_key = f"{search_key}_packed_page"
+    dispatched_page_key = f"{search_key}_dispatched_page"
 
     search = st.text_input(
         "Search Sales Order",
@@ -978,38 +983,64 @@ def render_stage_order_list(
         on_change=(
             _reset_stage_list_pages if paginate else None
         ),
-        args=(pending_page_key, done_page_key) if paginate else None,
+        args=(
+            pending_page_key,
+            done_page_key,
+            packed_page_key,
+            dispatched_page_key,
+        ) if paginate else None,
     ).strip().lower()
-
 
     summaries = summaries_fn()
 
     if search:
-
         filtered = []
 
         for r in summaries:
-
-            searchable = " ".join([r["order_id"], r["customer"], r["phone"], r["warehouse"]]).lower()
+            searchable = " ".join([
+                r["order_id"],
+                r["customer"],
+                r["phone"],
+                r["warehouse"],
+            ]).lower()
 
             if search in searchable:
-
                 filtered.append(r)
 
         summaries = filtered
 
-    pending_rows = [r for r in summaries if r["status_kind"] != "done"]
+    if three_tabs:
+        pending_rows = [
+            r for r in summaries if r.get("bucket") == "pending"
+        ]
+        packed_rows = [
+            r for r in summaries if r.get("bucket") == "packed"
+        ]
+        dispatched_rows = [
+            r for r in summaries if r.get("bucket") == "dispatched"
+        ]
 
-    done_rows = [r for r in summaries if r["status_kind"] == "done"]
+        tab_pending, tab_packed, tab_dispatched = st.tabs([
+            f"⏳ Pending ({len(pending_rows)})",
+            f"📦 Packed ({len(packed_rows)})",
+            f"🚚 Dispatched ({len(dispatched_rows)})",
+        ])
 
-    tab_pending, tab_done = st.tabs([
-        f"⏳ Pending ({len(pending_rows)})",
-        f"✅ {done_tab_label} ({len(done_rows)})",
-    ])
+    else:
+        pending_rows = [
+            r for r in summaries if r["status_kind"] != "done"
+        ]
+        done_rows = [
+            r for r in summaries if r["status_kind"] == "done"
+        ]
 
-    
+        tab_pending, tab_done = st.tabs([
+            f"⏳ Pending ({len(pending_rows)})",
+            f"✅ {done_tab_label} ({len(done_rows)})",
+        ])
+
+    # PENDING TAB
     with tab_pending:
-
         if paginate:
             _render_paginated_order_rows(
                 pending_rows,
@@ -1029,24 +1060,69 @@ def render_stage_order_list(
                 done_col_label,
             )
 
-    with tab_done:
+    # THREE-TAB MODE
+    if three_tabs:
 
-        if paginate:
-            _render_paginated_order_rows(
-                done_rows,
-                "done",
-                open_key_prefix,
-                active_state_key,
-                done_col_label,
-                done_page_key,
-                page_size,
-            )
-        else:
-            render_order_rows(
-                done_rows,
-                "done",
-                open_key_prefix,
-                active_state_key,
-                done_col_label,
-            )
+        # PACKED TAB
+        with tab_packed:
+            if paginate:
+                _render_paginated_order_rows(
+                    packed_rows,
+                    "packed",
+                    open_key_prefix,
+                    active_state_key,
+                    done_col_label,
+                    packed_page_key,
+                    page_size,
+                )
+            else:
+                render_order_rows(
+                    packed_rows,
+                    "packed",
+                    open_key_prefix,
+                    active_state_key,
+                    done_col_label,
+                )
 
+        # DISPATCHED TAB
+        with tab_dispatched:
+            if paginate:
+                _render_paginated_order_rows(
+                    dispatched_rows,
+                    "dispatched",
+                    open_key_prefix,
+                    active_state_key,
+                    done_col_label,
+                    dispatched_page_key,
+                    page_size,
+                )
+            else:
+                render_order_rows(
+                    dispatched_rows,
+                    "dispatched",
+                    open_key_prefix,
+                    active_state_key,
+                    done_col_label,
+                )
+
+    # EXISTING TWO-TAB MODE
+    else:
+        with tab_done:
+            if paginate:
+                _render_paginated_order_rows(
+                    done_rows,
+                    "done",
+                    open_key_prefix,
+                    active_state_key,
+                    done_col_label,
+                    done_page_key,
+                    page_size,
+                )
+            else:
+                render_order_rows(
+                    done_rows,
+                    "done",
+                    open_key_prefix,
+                    active_state_key,
+                    done_col_label,
+                )
