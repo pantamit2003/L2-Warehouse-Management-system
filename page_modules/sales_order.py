@@ -406,6 +406,7 @@ TAB_FILTERS = {
     "Dispatched": "DISPATCHED",
     "Cancelled": "CANCELLED",
 }
+PAGE_SIZE = 10
 
 
 # =========================================================
