@@ -452,7 +452,7 @@ def _render_order_detail(
         )
     with c3:
         # Cancel only if not already DISPATCHED or CANCELLED
-        if status not in ("DISPATCHED", "CANCELLED"):
+        if status not in ("PICKING", "PACKED", "DISPATCHED", "CANCELLED"):
             if st.button(
                 "🚫 Cancel Order",
                 key=f"so_cancel_btn_{order['id']}",
