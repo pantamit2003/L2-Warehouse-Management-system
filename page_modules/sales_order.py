@@ -397,15 +397,14 @@ def _format_date_plain(value) -> str:
 # CONSTANTS
 # =========================================================
 
-TABS      = ["Order Processing", "Picking", "Packing", "Dispatched", "Cancelled"]
-PAGE_SIZE = 10
+TABS = ["Order Processing", "Picking", "Packed", "Dispatched", "Cancelled"]
 
 TAB_FILTERS = {
     "Order Processing": None,
-    "Picking":          "PICKING",
-    "Packing":          "PACKING",
-    "Dispatched":       "DISPATCHED",
-    "Cancelled":        "CANCELLED",
+    "Picking": "PICKING",
+    "Packed": "PACKED",
+    "Dispatched": "DISPATCHED",
+    "Cancelled": "CANCELLED",
 }
 
 
