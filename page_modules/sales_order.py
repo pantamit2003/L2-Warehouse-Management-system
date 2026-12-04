@@ -296,6 +296,7 @@ def _cancel_order(order_db_id: int) -> tuple[bool, str]:
 # STATUS LOGIC
 # =========================================================
 
+
 def _get_order_status(
     order_code: str,
     items: list[dict],
@@ -303,23 +304,20 @@ def _get_order_status(
     packed_totals: dict,
     base_status: str,
 ) -> tuple[str, str]:
-    """
-    Status pipeline (in order): CREATED -> PICKING -> PACKING -> DISPATCHED
-    (or CANCELLED at any point).
 
-    - PICKING: kam se kam ek SKU pick ho chuka hai, lekin poora order
-      abhi Packed nahi hua.
-    - PACKING: kam se kam ek SKU Packed/dispatched ho chuka hai, lekin
-      poora order abhi fully Packed/dispatched nahi hua.
-    - DISPATCHED: har SKU ka Packed qty >= Ordered qty.
-    """
+    base_status = _s(base_status).upper()
 
     if base_status == "CANCELLED":
         return ("CANCELLED", "so-status-cancelled")
 
+    if base_status == "DISPATCHED":
+        return ("DISPATCHED", "so-status-dispatched")
+
     ordered = {}
+
     for item in items:
         sku = _s(item.get("sku_code"))
+
         if sku:
             ordered[sku] = ordered.get(sku, 0.0) + _f(item.get("quantity"))
 
@@ -328,7 +326,6 @@ def _get_order_status(
 
     any_picked = False
     any_packed = False
-    all_done   = True
 
     for sku, ordered_qty in ordered.items():
 
@@ -341,14 +338,8 @@ def _get_order_status(
         if packed_qty > 0:
             any_packed = True
 
-        if packed_qty < ordered_qty:
-            all_done = False
-
-    if all_done:
-        return ("DISPATCHED", "so-status-dispatched")
-
     if any_packed:
-        return ("PACKING", "so-status-packing")
+        return ("PACKED", "so-status-packing")
 
     if any_picked:
         return ("PICKING", "so-status-picking")
