@@ -477,7 +477,7 @@ def _render_order_detail(
                 key=f"so_cancel_yes_{order['id']}",
                 type="primary",
             ):
-                ok, msg = _cancel_order(order["id"])
+                ok, msg = _cancel_order(order["id"],order_id)
                 if ok:
                     st.success("✅ Order cancelled successfully.")
                     st.session_state[confirm_key]              = False
