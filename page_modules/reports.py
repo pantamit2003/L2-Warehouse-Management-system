@@ -450,106 +450,78 @@ def _load_so_report(
 
 # ── 5. CURRENT INVENTORY ──────────────────────────────────
 
+
 @st.cache_data(ttl=30, show_spinner=False)
 def _load_inventory_report() -> pd.DataFrame:
     try:
-        # Location master — opening stock
-        loc_res = (
-            get_client()
-            .table("location_master")
-            .select("location,sku,qty")
-            .execute()
-        )
-        loc_rows = loc_res.data or []
+        client = get_client()
 
-        # All transactions
-        txn_res = (
-            get_client()
-            .table("inventory_transactions")
-            .select("transaction_type,sku,location,qty")
-            .execute()
-        )
-        txn_rows = txn_res.data or []
+        records = []
+        page_size = 1000
+        start = 0
 
-        if not loc_rows and not txn_rows:
+        # Read aggregated inventory from PostgreSQL view
+        while True:
+
+            res = (
+                client
+                .table("current_inventory_report")
+                .select(
+                    "sku,location,total_in,total_out,current_qty"
+                )
+                .order("sku")
+                .order("location")
+                .range(start, start + page_size - 1)
+                .execute()
+            )
+
+            batch = res.data or []
+
+            if not batch:
+                break
+
+            records.extend(batch)
+
+            if len(batch) < page_size:
+                break
+
+            start += page_size
+
+        if not records:
             return pd.DataFrame()
 
-        # Opening stock df
-        opening_records = [
-            {
-                "sku":      _s(r.get("sku")),
-                "location": _s(r.get("location")),
-                "opening":  _f(r.get("qty")),
-            }
-            for r in loc_rows
-            if _s(r.get("sku")) and _s(r.get("location"))
-        ]
-        opening_df = (
-            pd.DataFrame(opening_records)
-            .groupby(["sku", "location"], as_index=False)["opening"]
-            .sum()
-            if opening_records
-            else pd.DataFrame(columns=["sku", "location", "opening"])
-        )
+        df = pd.DataFrame(records)
 
-        # Transaction IN / OUT
-        in_records  = []
-        out_records = []
-        for r in txn_rows:
-            sku = _s(r.get("sku"))
-            loc = _s(r.get("location"))
-            qty = _f(r.get("qty"))
-            ttype = _s(r.get("transaction_type")).upper()
-            if not sku or not loc:
-                continue
-            if ttype == "IN":
-                in_records.append({"sku": sku, "location": loc, "in_qty": qty})
-            elif ttype == "OUT":
-                out_records.append({"sku": sku, "location": loc, "out_qty": qty})
+        df["total_in"] = pd.to_numeric(
+            df["total_in"], errors="coerce"
+        ).fillna(0)
 
-        in_df = (
-            pd.DataFrame(in_records)
-            .groupby(["sku", "location"], as_index=False)["in_qty"]
-            .sum()
-            if in_records
-            else pd.DataFrame(columns=["sku", "location", "in_qty"])
-        )
+        df["total_out"] = pd.to_numeric(
+            df["total_out"], errors="coerce"
+        ).fillna(0)
 
-        out_df = (
-            pd.DataFrame(out_records)
-            .groupby(["sku", "location"], as_index=False)["out_qty"]
-            .sum()
-            if out_records
-            else pd.DataFrame(columns=["sku", "location", "out_qty"])
-        )
-
-        # Merge all
-        df = opening_df.copy()
-        df = df.merge(in_df,  on=["sku", "location"], how="outer")
-        df = df.merge(out_df, on=["sku", "location"], how="outer")
-        df = df.fillna(0)
-
-        df["current_qty"] = df["opening"] + df["in_qty"] - df["out_qty"]
-
-        # Remove zero stock rows
-        df = df[df["current_qty"] > 0].copy()
+        df["current_qty"] = pd.to_numeric(
+            df["current_qty"], errors="coerce"
+        ).fillna(0)
 
         df = df.rename(columns={
-            "sku":         "SKU",
-            "location":    "Location",
-            "opening":     "Opening Qty",
-            "in_qty":      "Total IN",
-            "out_qty":     "Total OUT",
+            "sku": "SKU",
+            "location": "Location",
+            "total_in": "Total IN",
+            "total_out": "Total OUT",
             "current_qty": "Current Qty",
         })
 
-        return df.sort_values(
+        return df[
+            ["SKU", "Location", "Total IN", "Total OUT", "Current Qty"]
+        ].sort_values(
             ["SKU", "Location"]
         ).reset_index(drop=True)
 
     except Exception as e:
         st.error(f"Inventory Report load error: {e}")
         return pd.DataFrame()
+
 
 
 # =========================================================
