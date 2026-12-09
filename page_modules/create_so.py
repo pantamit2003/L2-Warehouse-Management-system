@@ -1154,6 +1154,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="Enter customer",
             label_visibility="collapsed",
             key="so_existing_customer",
+            autocomplete="off",
         )
 
 
@@ -1209,6 +1210,7 @@ def render_create_so(on_back=None) -> None:
             "Customer Name",
             label_visibility="collapsed",
             key="so_customer_name",
+            autocomplete="off",
         )
 
 
@@ -1221,6 +1223,8 @@ def render_create_so(on_back=None) -> None:
             placeholder="customer@email.com",
             label_visibility="collapsed",
             key="so_email",
+            autocomplete="off",
+                
         )
 
 
@@ -1236,6 +1240,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="Phone Number",
             label_visibility="collapsed",
             key="so_phone",
+            autocomplete="off",
         )
 
 
@@ -1257,6 +1262,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="Alternate Phone",
             label_visibility="collapsed",
             key="so_alternate_phone",
+            autocomplete="off",
         )
 
 
@@ -1269,6 +1275,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="Remark",
             label_visibility="collapsed",
             key="so_remark",
+            autocomplete="off",
         )
 
 
@@ -1306,6 +1313,8 @@ def render_create_so(on_back=None) -> None:
             placeholder="Address Line 1",
             label_visibility="collapsed",
             key="so_billing_address_1",
+            autocomplete="off",
+            
         )
 
 
@@ -1318,6 +1327,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="Address Line 2",
             label_visibility="collapsed",
             key="so_billing_address_2",
+            autocomplete="off",
         )
 
 
@@ -1342,6 +1352,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="Pincode",
             label_visibility="collapsed",
             key="so_billing_pincode",
+            autocomplete="off",
         )
 
 
@@ -1357,6 +1368,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="State",
             label_visibility="collapsed",
             key="so_billing_state",
+            autocomplete="off",
         )
 
 
@@ -1372,6 +1384,7 @@ def render_create_so(on_back=None) -> None:
             placeholder="City",
             label_visibility="collapsed",
             key="so_billing_city",
+            autocomplete="off",
         )
 
 
@@ -1461,6 +1474,7 @@ def render_create_so(on_back=None) -> None:
                 placeholder="Shipping Name",
                 label_visibility="collapsed",
                 key="so_shipping_name",
+                autocomplete="off",
             )
 
 
@@ -1473,6 +1487,7 @@ def render_create_so(on_back=None) -> None:
                 placeholder="Shipping Phone",
                 label_visibility="collapsed",
                 key="so_shipping_phone",
+                autocomplete="off",
             )
 
 
@@ -1501,6 +1516,7 @@ def render_create_so(on_back=None) -> None:
                 placeholder="Address Line 1",
                 label_visibility="collapsed",
                 key="so_shipping_address_1",
+                autocomplete="off",
             )
 
 
@@ -1513,6 +1529,7 @@ def render_create_so(on_back=None) -> None:
                 placeholder="Address Line 2",
                 label_visibility="collapsed",
                 key="so_shipping_address_2",
+                autocomplete="off",
             )
 
 
@@ -1541,6 +1558,7 @@ def render_create_so(on_back=None) -> None:
                 placeholder="Pincode",
                 label_visibility="collapsed",
                 key="so_shipping_pincode",
+                autocomplete="off",
             )
 
 
@@ -1556,6 +1574,7 @@ def render_create_so(on_back=None) -> None:
                 placeholder="State",
                 label_visibility="collapsed",
                 key="so_shipping_state",
+                autocomplete="off",
             )
 
 
@@ -1571,6 +1590,7 @@ def render_create_so(on_back=None) -> None:
                 placeholder="City",
                 label_visibility="collapsed",
                 key="so_shipping_city",
+                autocomplete="off",
             )
 
 
