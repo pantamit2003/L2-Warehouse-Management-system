@@ -17,11 +17,12 @@ IMPORTANT:
 from __future__ import annotations
 
 import html
+import time
 from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
-from auth import get_client
+from db.supabase_client import get_client
 
 
 PAGE_SIZE = 1000
@@ -432,6 +433,54 @@ def _stat_card(
     )
 
 
+def _render_session_status() -> None:
+    """Token kab expire hoga, status, aur bacha hua time dikhata hai."""
+
+    try:
+        # token refresh bhi karta hai aur session_state update karta hai
+        get_client()
+    except Exception as e:
+        st.error(f"Session error: {e}")
+        return
+
+    session = st.session_state.get("session")
+
+    expires_at = (
+        getattr(session, "expires_at", None)
+        if session
+        else None
+    )
+
+    if not expires_at:
+        st.warning("🔴 Koi active session nahi hai")
+        return
+
+    remaining = max(int(expires_at) - int(time.time()), 0)
+
+    expiry_text = datetime.fromtimestamp(
+        int(expires_at),
+        tz=IST,
+    ).strftime("%H:%M:%S")
+
+    if remaining <= 0:
+        status = "🔴 Expired"
+    elif remaining <= 120:
+        status = "🟡 Refresh hone wala hai"
+    else:
+        status = "🟢 Active"
+
+    with st.expander("🔐 Session Status", expanded=False):
+
+        a, b, c = st.columns(3)
+
+        a.metric("Status", status)
+        b.metric("Token expire (IST)", expiry_text)
+        c.metric(
+            "Bacha hua time",
+            f"{remaining // 60} min {remaining % 60} sec",
+        )
+
+
 def _render_recent_activity(rows: list[dict] | None) -> None:
 
     if rows is None:
@@ -559,6 +608,12 @@ def render_home_dashboard(
             _load_created_sales_orders.clear()
 
             st.rerun()
+
+    # =====================================================
+    # SESSION STATUS
+    # =====================================================
+
+    _render_session_status()
 
     # =====================================================
     # STAT CARDS
