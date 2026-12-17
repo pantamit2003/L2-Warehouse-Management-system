@@ -1,20 +1,18 @@
+
 """
 auth.py
 --------
-Phase 1 authentication layer.
-
-UI me user "Username" type karta hai, lekin Supabase Auth email+password pe
-kaam karta hai. Is file ka kaam sirf itna hai: username -> email identity map
-karna aur Supabase se login/logout karana.
-
-Username structure baad me change hoga -> tab sirf `username_to_identity()`
-edit karni padegi, baaki app ko haath lagane ki zarurat nahi.
+Central authentication layer.
+Username -> Email mapping
+Supabase Login / Logout
+Session management
 """
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 import streamlit as st
 from supabase import Client, create_client
@@ -33,25 +31,29 @@ class AuthResult:
 
 
 def _get_secret(key: str) -> str | None:
-    """Streamlit secrets first, environment variable as fallback."""
     try:
         if key in st.secrets:
             return str(st.secrets[key])
     except Exception:
         pass
+
     return os.environ.get(key)
 
 
+# =========================================================
+# SHARED SUPABASE CLIENT
+# =========================================================
+
 def get_client() -> Client:
-    """Create one Supabase client per Streamlit session."""
+
     if "_supabase_client" not in st.session_state:
+
         url = _get_secret("SUPABASE_URL")
         key = _get_secret("SUPABASE_ANON_KEY")
 
         if not url or not key:
             raise RuntimeError(
-                "SUPABASE_URL / SUPABASE_ANON_KEY missing. "
-                "Add them to .streamlit/secrets.toml or environment variables."
+                "SUPABASE_URL / SUPABASE_ANON_KEY missing."
             )
 
         st.session_state["_supabase_client"] = create_client(
@@ -61,34 +63,50 @@ def get_client() -> Client:
     return st.session_state["_supabase_client"]
 
 
-def username_to_identity(username: str) -> str:
-    """
-    Map a user-facing username to the Supabase auth identity (an email).
+# =========================================================
+# USERNAME MAPPING
+# =========================================================
 
-    - "amit"              -> "amit@emiza.local"
-    - "amit@emiza.com"    -> "amit@emiza.com"   (already an identity)
-    """
+def username_to_identity(username: str) -> str:
+
     username = (username or "").strip().lower()
+
     if not username:
         return ""
+
     if "@" in username:
         return username
-    domain = _get_secret("IDENTITY_DOMAIN") or DEFAULT_IDENTITY_DOMAIN
+
+    domain = (
+        _get_secret("IDENTITY_DOMAIN")
+        or DEFAULT_IDENTITY_DOMAIN
+    )
+
     return f"{username}@{domain}"
 
 
 def display_username(identity: str) -> str:
-    """Reverse map: identity -> what we show on screen."""
+
     if not identity:
         return ""
-    domain = _get_secret("IDENTITY_DOMAIN") or DEFAULT_IDENTITY_DOMAIN
+
+    domain = (
+        _get_secret("IDENTITY_DOMAIN")
+        or DEFAULT_IDENTITY_DOMAIN
+    )
+
     if identity.endswith(f"@{domain}"):
         return identity.split("@", 1)[0]
+
     return identity
 
 
+# =========================================================
+# LOGIN
+# =========================================================
+
 def sign_in(username: str, password: str) -> AuthResult:
-    """Authenticate through Supabase. Generic error message on any failure."""
+
     generic = "Invalid username or password"
 
     if not username or not password:
@@ -98,103 +116,143 @@ def sign_in(username: str, password: str) -> AuthResult:
 
     try:
         client = get_client()
-    except RuntimeError as exc:
-        return AuthResult(ok=False, error=str(exc))
 
-    try:
-        res = client.auth.sign_in_with_password(
-            {"email": identity, "password": password}
+        res = client.auth.sign_in_with_password({
+            "email": identity,
+            "password": password
+        })
+
+        if not res.session or not res.user:
+            return AuthResult(ok=False, error=generic)
+
+        # Save the latest authenticated session
+        session = res.session
+
+        # Synchronize PostgREST with logged-in user's token
+        client.postgrest.auth(session.access_token)
+
+        user_name = display_username(
+            getattr(res.user, "email", identity)
         )
-    except Exception:
+
+        st.session_state["session"] = session
+        st.session_state["authenticated"] = True
+        st.session_state["username"] = user_name
+
+        return AuthResult(
+            ok=True,
+            username=user_name,
+            session=session,
+            user=res.user,
+        )
+
+    except Exception as e:
+        print("LOGIN ERROR:", repr(e))
         return AuthResult(ok=False, error=generic)
-
-    if not getattr(res, "session", None) or not getattr(res, "user", None):
-        return AuthResult(ok=False, error=generic)
-
-    return AuthResult(
-        ok=True,
-        username=display_username(getattr(res.user, "email", identity)),
-        session=res.session,
-        user=res.user,
-    )
-
-
-def sign_out() -> None:
-    try:
-        get_client().auth.sign_out()
-    except Exception:
-        pass
 
 
 # =========================================================
-# REFRESH FIX
+# LOGOUT
+# =========================================================
+
+def sign_out() -> None:
+
+    try:
+        client = get_client()
+        client.auth.sign_out()
+
+    except Exception as e:
+        print("LOGOUT ERROR:", repr(e))
+
+    finally:
+        st.session_state["authenticated"] = False
+        st.session_state["username"] = ""
+        st.session_state["session"] = None
+
+
+# =========================================================
+# SESSION RESTORE
 # =========================================================
 
 def restore_session() -> bool:
-    """
-    Browser refresh par call hoti hai.
 
-    Supabase client apni memory me access_token rakhta hai
-    jab tak server process chal raha ho.
-
-    Valid session mili  -> session_state set karke True return
-    Session nahi mili   -> False return, login page dikhega
-    """
     try:
-        client  = get_client()
+        client = get_client()
         session = client.auth.get_session()
 
-        if session and session.user:
-            email    = getattr(session.user, "email", "") or ""
-            username = display_username(email)
+        if not session or not session.user:
+            return False
 
-            st.session_state.authenticated = True
-            st.session_state.username      = username or email
-            st.session_state.session       = session
-            return True
+        # Restore latest token in PostgREST
+        client.postgrest.auth(session.access_token)
 
-    except Exception:
-        pass
+        email = getattr(session.user, "email", "") or ""
+        username = display_username(email)
 
-    return False
+        st.session_state["authenticated"] = True
+        st.session_state["username"] = username or email
+        st.session_state["session"] = session
+
+        return True
+
+    except Exception as e:
+        print("SESSION RESTORE ERROR:", repr(e))
+        return False
+
 
 # =========================================================
 # ACTIVITY TRACKING
 # =========================================================
 
-from datetime import datetime, timezone
-
 def update_activity(username: str) -> None:
-    """Har page render pe last_active update karo."""
+
     try:
-        get_client().table("user_sessions").upsert({
+        from db.supabase_client import get_client as db_get_client
+
+        db_get_client().table("user_sessions").upsert({
             "username": username,
-            "last_active": datetime.now(timezone.utc).isoformat(),
+            "last_active": datetime.now(
+                timezone.utc
+            ).isoformat(),
         }).execute()
-    except Exception:
-        pass
+
+    except Exception as e:
+        print("ACTIVITY UPDATE ERROR:", repr(e))
 
 
-def is_session_expired(username: str, limit_seconds: int = 600) -> bool:
-    """Supabase se check karo — 10 min se zyada idle hai?"""
+def is_session_expired(
+    username: str,
+    limit_seconds: int = 600
+) -> bool:
+
     try:
-        res = get_client().table("user_sessions")\
-            .select("last_active")\
-            .eq("username", username)\
-            .single()\
+        from db.supabase_client import get_client as db_get_client
+
+        res = (
+            db_get_client()
+            .table("user_sessions")
+            .select("last_active")
+            .eq("username", username)
+            .single()
             .execute()
+        )
 
         if not res.data:
             return True
 
-        last = datetime.fromisoformat(res.data["last_active"])
+        last = datetime.fromisoformat(
+            res.data["last_active"]
+        )
 
-        # timezone-aware banana
         if last.tzinfo is None:
             last = last.replace(tzinfo=timezone.utc)
 
-        diff = (datetime.now(timezone.utc) - last).total_seconds()
+        diff = (
+            datetime.now(timezone.utc) - last
+        ).total_seconds()
+
         return diff > limit_seconds
 
-    except Exception:
-        return False  # error pe logout mat karo
+    except Exception as e:
+        print("SESSION CHECK ERROR:", repr(e))
+        return False
