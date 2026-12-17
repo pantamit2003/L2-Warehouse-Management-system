@@ -214,19 +214,29 @@ def _reset_po_flow() -> None:
 # DATA
 # =========================================================
 
+
 @st.cache_data(ttl=300, show_spinner=False)
 def _load_skus() -> list[dict]:
-    # 'category' is page mein use nahi hota, isliye sirf 2 columns
     try:
-        res = (get_client()
-               .table("sku_master")
-               .select("sku_code,sku_name")
-               .eq("is_active", True)
-               .order("sku_name")
-               .execute())
+        res = (
+            get_client()
+            .table("sku_master")
+            .select("*")
+            .eq("is_active", True)
+            .order("sku_name")
+            .execute()
+        )
+
+        print("SKU COUNT:", len(res.data or []))
+        print("SKU DATA:", res.data[:5] if res.data else [])
+
         return res.data or []
-    except Exception:
+
+    except Exception as e:
+        print("SKU MASTER ERROR:", repr(e))
+        st.error(f"SKU Loading Error: {e}")
         return []
+
 
 
 # =========================================================
